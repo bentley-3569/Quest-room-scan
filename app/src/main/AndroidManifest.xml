@@ -26,40 +26,54 @@
 
     <application
         android:allowBackup="false"
-        android:hasCode="false"
         android:label="Neon Room">
 
         <meta-data
             android:name="com.oculus.supportedDevices"
             android:value="quest2|questpro|quest3" />
 
-        <!-- android.app.NativeActivity + android_main() from native_app_glue. -->
+        <!--
+            Launcher activity. A normal Android activity is needed so the headset
+            can show the spatial data consent dialog. It then starts the VR
+            activity below. Same structure as Meta's OpenXR samples.
+        -->
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="com.example.neonroom.MainActivity"
             android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
-            android:excludeFromRecents="false"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
 
-            <!-- Name of the shared library that holds android_main(). -->
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="neon_room" />
-            <!-- Keep rendering while the headset UI loses focus. -->
-            <meta-data
-                android:name="com.oculus.vr.focusaware"
-                android:value="true" />
-
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- Quest launchers show apps with this category inside VR. -->
                 <category android:name="com.oculus.intent.category.VR" />
-                <!-- Khronos OpenXR tag so the headset treats this as an immersive app. -->
                 <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
             </intent-filter>
+        </activity>
+
+        <!-- VR activity: loads libneon_room.so and runs android_main(). -->
+        <activity
+            android:name="com.example.neonroom.MainNativeActivity"
+            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="neon_room" />
+            <meta-data
+                android:name="com.oculus.vr.focusaware"
+                android:value="true" />
         </activity>
     </application>
 </manifest>
