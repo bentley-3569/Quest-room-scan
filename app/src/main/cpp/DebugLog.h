@@ -8,5 +8,9 @@
 
 #include <string>
 
+// Copies every line to this file as well. The file is truncated on the call,
+// so it always holds the log of the last run. Pass nullptr to stop.
+void DebugLogSetFilePath(const char* path);
+
 void DebugLogAppend(const char* message);
 std::string DebugLogSnapshot();

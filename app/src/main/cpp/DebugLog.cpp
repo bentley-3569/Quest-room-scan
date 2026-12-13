@@ -9,6 +9,7 @@ namespace {
 
 std::mutex gLogMutex;
 std::deque<std::string> gLogLines;
+std::string gLogPath;
 constexpr size_t kMaxLines = 400;
 
 long long MillisecondsSinceStart() {
@@ -18,6 +19,19 @@ long long MillisecondsSinceStart() {
 }
 
 }  // namespace
+
+void DebugLogSetFilePath(const char* path) {
+    std::lock_guard<std::mutex> lock(gLogMutex);
+    gLogPath = (path != nullptr) ? path : "";
+    if (gLogPath.empty()) {
+        return;
+    }
+    // Start every run with an empty file.
+    FILE* file = std::fopen(gLogPath.c_str(), "w");
+    if (file != nullptr) {
+        std::fclose(file);
+    }
+}
 
 void DebugLogAppend(const char* message) {
     if (message == nullptr) {
@@ -32,6 +46,14 @@ void DebugLogAppend(const char* message) {
     gLogLines.emplace_back(std::string(stamp) + message);
     while (gLogLines.size() > kMaxLines) {
         gLogLines.pop_front();
+    }
+
+    if (!gLogPath.empty()) {
+        FILE* file = std::fopen(gLogPath.c_str(), "a");
+        if (file != nullptr) {
+            std::fprintf(file, "%s\n", gLogLines.back().c_str());
+            std::fclose(file);
+        }
     }
 }
 

@@ -12,6 +12,7 @@
 #include <android_native_app_glue.h>
 
 #include <chrono>
+#include <string>
 #include <thread>
 
 #include "DebugHttpServer.h"
@@ -20,8 +21,9 @@
 
 namespace {
 
-constexpr int kIdleSleepMs = 5;         // pause when there is no frame to submit
-constexpr int kHeartbeatSeconds = 5;    // how often to report a stuck start
+constexpr int kIdleSleepMs = 5;            // pause when there is no frame to submit
+constexpr int kHeartbeatSeconds = 5;       // how often to report a stuck start
+constexpr int kStartTimeoutSeconds = 20;   // give up if VR never starts
 
 struct EngineState {
     XrApp xr;
@@ -102,8 +104,16 @@ void android_main(android_app* app) {
     app->userData = &engine;
     app->onAppCmd = OnAppCommand;
 
-    // Start the log server before anything else, so even a start that hangs
-    // can be read in the headset browser at http://127.0.0.1:8321.
+    // Log to a file first: the launcher activity shows that file on the next
+    // run, so a start that hangs can be read without adb or the headset menu.
+    if (app->activity != nullptr && app->activity->externalDataPath != nullptr) {
+        const std::string logPath =
+            std::string(app->activity->externalDataPath) + "/neon.log";
+        DebugLogSetFilePath(logPath.c_str());
+    }
+
+    // Then start the log server, so even a start that hangs can also be read in
+    // the headset browser at http://127.0.0.1:8321.
     DebugHttpServer debugServer;
     debugServer.start(8321);
     LOGI("android_main started");
@@ -121,7 +131,9 @@ void android_main(android_app* app) {
         return;
     }
 
-    auto lastHeartbeat = std::chrono::steady_clock::now();
+    const auto startTime = std::chrono::steady_clock::now();
+    auto lastHeartbeat = startTime;
+    bool startTimedOut = false;
 
     while (app->destroyRequested == 0) {
         // 1. Android lifecycle first, on every iteration, before any XR work.
@@ -145,13 +157,27 @@ void android_main(android_app* app) {
             std::this_thread::sleep_for(std::chrono::milliseconds(kIdleSleepMs));
         }
 
-        // 5. Heartbeat, so a start that never finishes is visible in logcat.
+        // 5. Heartbeat, so a start that never finishes is visible in the log.
         const auto now = std::chrono::steady_clock::now();
         if (now - lastHeartbeat > std::chrono::seconds(kHeartbeatSeconds)) {
             lastHeartbeat = now;
             if (!engine.xr.isRunning()) {
                 LOGW("Still waiting for the VR session (state: %s)", engine.xr.status());
             }
+        }
+
+        // 6. If VR never starts, close the VR activity. The headset then returns
+        //    to the launcher activity, which shows the log of this run.
+        if (!engine.xr.isRunning() && !startTimedOut &&
+            now - startTime > std::chrono::seconds(kStartTimeoutSeconds)) {
+            startTimedOut = true;
+            LOGE("No VR session after %d s. Closing the VR activity; the log is kept for the "
+                 "next start.",
+                 kStartTimeoutSeconds);
+            if (app->activity != nullptr) {
+                ANativeActivity_finish(app->activity);
+            }
+            break;
         }
     }
 
