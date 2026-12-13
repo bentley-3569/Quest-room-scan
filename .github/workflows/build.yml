@@ -20,20 +20,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null
-
-      # Keep these versions in sync with app/build.gradle:
-      #   compileSdk 34            -> platforms;android-34
-      #   build tools              -> build-tools;34.0.0
-      #   ndkVersion               -> ndk;27.0.12077973
-      #   CMake version in gradle  -> cmake;3.22.1
+      # The Android SDK is preinstalled on ubuntu-latest, so sdkmanager is used
+      # directly. (android-actions/setup-android currently fails on the image
+      # because the old "tools" package no longer exists.)
+      # Keep these in sync with app/build.gradle:
+      #   compileSdk 34   -> platforms;android-34
+      #   build tools     -> build-tools;34.0.0
+      #   ndkVersion      -> ndk;27.0.12077973
+      #   CMake version   -> cmake;3.22.1
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install \
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Android SDK at: $SDK_ROOT"
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | head -n 1)"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found" >&2
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
             "platforms;android-34" \
             "build-tools;34.0.0" \
             "ndk;27.0.12077973" \
@@ -43,8 +54,8 @@ jobs:
         run: |
           java -version
           echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/ndk"
-          ls "$ANDROID_HOME/cmake"
+          ls "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk"
+          ls "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmake"
 
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
