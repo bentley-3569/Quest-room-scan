@@ -25,10 +25,13 @@ import java.nio.charset.StandardCharsets;
  * Launcher screen.
  *
  * <p>Shows the log that the native code wrote during the previous run, plus a
- * Start VR button. The log is also served at http://127.0.0.1:8321, so it can be
- * read in the headset browser. This screen stays in the back stack: when the VR
- * activity closes (for example because VR never started), it comes back with the
- * fresh log. No computer, no adb and no universal menu are needed.
+ * Start VR button. The log is also served at http://127.0.0.1:8321. The screen
+ * stays in the back stack: when the VR activity closes (for example because VR
+ * never started), it comes back with the fresh log. No computer, no adb and no
+ * universal menu are needed.
+ *
+ * <p>The whole screen is wrapped in try/catch on purpose: a broken log file must
+ * never stop the screen from appearing.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "NeonRoom";
@@ -42,11 +45,21 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        buildUi();
+        Log.i(TAG, "MainActivity.onCreate");
 
-        final File logFile = new File(getExternalFilesDir(null), LOG_FILE);
-        logServer = new LogServer(logFile);
-        logServer.start();
+        try {
+            buildUi();
+        } catch (RuntimeException exception) {
+            Log.e(TAG, "Could not build the screen: " + exception);
+            showFallbackScreen(exception);
+        }
+
+        try {
+            logServer = new LogServer(logFile());
+            logServer.start();
+        } catch (RuntimeException exception) {
+            Log.w(TAG, "Could not start the log server: " + exception);
+        }
 
         requestScenePermissionIfNeeded();
     }
@@ -63,6 +76,15 @@ public class MainActivity extends Activity {
             logServer.stop();
         }
         super.onDestroy();
+    }
+
+    /** Log file that the native code also writes to. Never null. */
+    private File logFile() {
+        File directory = getExternalFilesDir(null);
+        if (directory == null) {
+            directory = getFilesDir();
+        }
+        return new File(directory, LOG_FILE);
     }
 
     private void buildUi() {
@@ -98,14 +120,27 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    private void showFallbackScreen(RuntimeException exception) {
+        final TextView text = new TextView(this);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        text.setTextColor(Color.WHITE);
+        text.setText("Neon Room\n\nScreen error: " + exception);
+        setContentView(text);
+    }
+
     private void refreshLog() {
-        if (logView != null) {
+        if (logView == null) {
+            return;
+        }
+        try {
             logView.setText(readLog());
+        } catch (RuntimeException exception) {
+            Log.w(TAG, "Could not refresh the log: " + exception);
         }
     }
 
     private String readLog() {
-        final File file = new File(getExternalFilesDir(null), LOG_FILE);
+        final File file = logFile();
         if (!file.exists()) {
             return "No log from a previous run yet.\n\n"
                     + "Press Start VR. If VR does not start, the app closes itself after 20 "

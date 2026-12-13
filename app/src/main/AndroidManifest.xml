@@ -48,10 +48,14 @@
             android:screenOrientation="landscape"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
 
+            <!--
+                Same categories as Meta's OpenXR samples: the launcher activity
+                is not marked "com.oculus.intent.category.VR", so the headset opens
+                it as a normal flat activity that can show this screen.
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="com.oculus.intent.category.VR" />
                 <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
             </intent-filter>
         </activity>
