@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
@@ -15,17 +16,19 @@ import android.widget.TextView;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Launcher screen.
  *
- * <p>It shows the log that the native code wrote during the previous run, and a
- * button that starts the VR activity. The screen stays in the back stack, so
- * when the VR activity closes (for example because VR never started) this
- * screen comes back with the fresh log. That makes the app diagnosable on the
- * headset alone, with no computer, no adb and no universal menu.
+ * <p>Shows the log that the native code wrote during the previous run, plus a
+ * Start VR button. The log is also served at http://127.0.0.1:8321, so it can be
+ * read in the headset browser. This screen stays in the back stack: when the VR
+ * activity closes (for example because VR never started), it comes back with the
+ * fresh log. No computer, no adb and no universal menu are needed.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "NeonRoom";
@@ -34,11 +37,17 @@ public class MainActivity extends Activity {
     private static final String LOG_FILE = "neon.log";
 
     private TextView logView;
+    private LogServer logServer;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildUi();
+
+        final File logFile = new File(getExternalFilesDir(null), LOG_FILE);
+        logServer = new LogServer(logFile);
+        logServer.start();
+
         requestScenePermissionIfNeeded();
     }
 
@@ -48,23 +57,38 @@ public class MainActivity extends Activity {
         refreshLog();
     }
 
+    @Override
+    protected void onDestroy() {
+        if (logServer != null) {
+            logServer.stop();
+        }
+        super.onDestroy();
+    }
+
     private void buildUi() {
+        final TextView hint = new TextView(this);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hint.setTextColor(Color.LTGRAY);
+        hint.setText("Log of the last run. The same text is at http://127.0.0.1:8321");
+
         logView = new TextView(this);
-        logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         logView.setTextColor(Color.WHITE);
+        logView.setTypeface(Typeface.MONOSPACE);
         logView.setText(readLog());
 
-        ScrollView scroll = new ScrollView(this);
+        final ScrollView scroll = new ScrollView(this);
         scroll.addView(logView);
 
-        Button start = new Button(this);
+        final Button start = new Button(this);
         start.setText("Start VR");
         start.setOnClickListener(v -> startNativeActivity());
 
-        LinearLayout root = new LinearLayout(this);
+        final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 28, 28, 28);
         root.addView(start);
+        root.addView(hint);
         root.addView(
                 scroll,
                 new LinearLayout.LayoutParams(
@@ -85,12 +109,12 @@ public class MainActivity extends Activity {
         if (!file.exists()) {
             return "No log from a previous run yet.\n\n"
                     + "Press Start VR. If VR does not start, the app closes itself after 20 "
-                    + "seconds and this screen shows what happened. The same text is also "
-                    + "served at http://127.0.0.1:8321 while the app runs.";
+                    + "seconds and this screen shows what happened.";
         }
 
         final StringBuilder text = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+        try (BufferedReader reader =
+                new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 text.append(line).append('\n');
@@ -102,7 +126,7 @@ public class MainActivity extends Activity {
         if (text.length() == 0) {
             return "The log of the last run is empty.";
         }
-        return "Log of the last run:\n\n" + text;
+        return text.toString();
     }
 
     private void requestScenePermissionIfNeeded() {
@@ -114,8 +138,6 @@ public class MainActivity extends Activity {
             Log.i(TAG, "Asking for " + PERMISSION_USE_SCENE);
             requestPermissions(new String[] {PERMISSION_USE_SCENE}, REQUEST_CODE_USE_SCENE);
         } catch (RuntimeException exception) {
-            // An older runtime may not know the permission at all. The VR screen
-            // then simply shows the fallback scene.
             Log.w(TAG, "Permission check failed: " + exception);
         }
     }

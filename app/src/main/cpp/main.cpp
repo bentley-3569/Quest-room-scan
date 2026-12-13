@@ -15,7 +15,6 @@
 #include <string>
 #include <thread>
 
-#include "DebugHttpServer.h"
 #include "Log.h"
 #include "XrApp.h"
 
@@ -112,10 +111,8 @@ void android_main(android_app* app) {
         DebugLogSetFilePath(logPath.c_str());
     }
 
-    // Then start the log server, so even a start that hangs can also be read in
-    // the headset browser at http://127.0.0.1:8321.
-    DebugHttpServer debugServer;
-    debugServer.start(8321);
+    // The launcher activity serves this file at http://127.0.0.1:8321, so the
+    // log can also be read in the headset browser while the app is open.
     LOGI("android_main started");
 
     // OpenXR renders into swapchain textures, so it does not need the Android
@@ -123,7 +120,6 @@ void android_main(android_app* app) {
     if (!engine.xr.initialize(app)) {
         LOGE("Could not start the OpenXR application");
         engine.xr.shutdown();
-        debugServer.stop();
         // Never leave the headset with a frozen app: close the activity.
         if (app->activity != nullptr) {
             ANativeActivity_finish(app->activity);
@@ -183,5 +179,4 @@ void android_main(android_app* app) {
 
     LOGI("Shutting down");
     engine.xr.shutdown();
-    debugServer.stop();
 }
