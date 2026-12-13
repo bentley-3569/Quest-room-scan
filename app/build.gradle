@@ -14,8 +14,8 @@ android {
         applicationId 'com.example.neonroom'
         minSdk 29          // Quest 2 runs Android 10 (API 29)
         targetSdk 32       // Quest friendly target
-        versionCode 1
-        versionName '1.0'
+        versionCode 8
+        versionName '0.8'
 
         // Standalone Quest devices are 64-bit ARM only.
         ndk {

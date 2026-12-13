@@ -78,6 +78,15 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Version text from the build, so the headset shows which build is installed. */
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception exception) {
+            return "";
+        }
+    }
+
     /** Log file that the native code also writes to. Never null. */
     private File logFile() {
         File directory = getExternalFilesDir(null);
@@ -88,6 +97,11 @@ public class MainActivity extends Activity {
     }
 
     private void buildUi() {
+        final TextView title = new TextView(this);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setTextColor(Color.WHITE);
+        title.setText("Neon Room " + versionName());
+
         final TextView hint = new TextView(this);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         hint.setTextColor(Color.LTGRAY);
@@ -109,6 +123,7 @@ public class MainActivity extends Activity {
         final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 28, 28, 28);
+        root.addView(title);
         root.addView(start);
         root.addView(hint);
         root.addView(
