@@ -1,0 +1,7 @@
+// Root build file.
+// The Android Gradle Plugin version is pinned here and must stay compatible
+// with the Gradle version in gradle/wrapper/gradle-wrapper.properties.
+//   AGP 8.6.1  ->  Gradle 8.7+  ->  JDK 17  ->  compileSdk 34
+plugins {
+    id 'com.android.application' version '8.6.1' apply false
+}

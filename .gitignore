@@ -1,0 +1,10 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+app/.cxx/
+local.properties
+*.iml
+.idea/
+captures/
+neon-room.zip
