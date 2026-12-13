@@ -17,6 +17,9 @@
         android:name="com.oculus.experimental.enabled"
         android:required="true" />
 
+    <!-- Needed for the loopback log server (http://127.0.0.1:8321). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Scene understanding: room walls, floor, ceiling and furniture. -->
     <uses-permission android:name="android.permission.USE_SCENE" />
     <!-- Meta Horizon OS checks this permission for scene data. -->

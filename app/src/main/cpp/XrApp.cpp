@@ -32,25 +32,44 @@ bool XrApp::initialize(android_app* app) {
     }
     app_ = app;
 
-    // GLES3 context first: the OpenXR session binds to it.
+    // Each step logs before it runs, so the debug log shows exactly where a
+    // start stops.
+    LOGI("Step 1/7: creating the OpenGL ES 3 context");
     if (!renderer_.initialize()) {
         LOGE("Renderer initialisation failed");
         return false;
     }
+
+    LOGI("Step 2/7: creating the OpenXR instance");
     if (!createInstance()) {
         return false;
     }
 
-    // Ask the headset for the spatial data permission. Only the Java Activity
-    // can show that dialog, so it is requested through JNI. The room query
-    // retries later if the answer takes a moment.
+    // Ask the headset for the spatial data permission. MainActivity already did
+    // this, so the call normally returns at once; it stays as a safety net.
     RequestSpatialDataPermission(app_);
 
-    if (!createSystem() || !createSession() || !createReferenceSpace() ||
-        !createSwapchains()) {
+    LOGI("Step 3/7: querying the headset");
+    if (!createSystem()) {
         return false;
     }
 
+    LOGI("Step 4/7: creating the OpenXR session");
+    if (!createSession()) {
+        return false;
+    }
+
+    LOGI("Step 5/7: creating the reference space");
+    if (!createReferenceSpace()) {
+        return false;
+    }
+
+    LOGI("Step 6/7: creating the eye swapchains");
+    if (!createSwapchains()) {
+        return false;
+    }
+
+    LOGI("Step 7/7: preparing the room loader and the controllers");
     roomMesh_.initialize(instance_, session_, roomMeshExtension_, triangleMeshExtension_,
                          sceneQueryExtension_);
 
@@ -535,9 +554,17 @@ void XrApp::renderFrame() {
 
     const auto frameStart = std::chrono::steady_clock::now();
 
+    static int frameCount = 0;
+    ++frameCount;
+    if (frameCount == 1 || frameCount % 120 == 0) {
+        LOGI("Frame %d, session %s", frameCount, status());
+    }
+
     XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
     XrFrameState frameState{XR_TYPE_FRAME_STATE};
-    if (XR_FAILED(xrWaitFrame(session_, &waitInfo, &frameState))) {
+    const XrResult waitResult = xrWaitFrame(session_, &waitInfo, &frameState);
+    if (XR_FAILED(waitResult)) {
+        LOGE("xrWaitFrame failed: %d", static_cast<int>(waitResult));
         return;
     }
 
