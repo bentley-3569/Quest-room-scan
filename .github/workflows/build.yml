@@ -1,8 +1,9 @@
 name: Build Debug APK
 
+# Runs on every push to main, and on demand from the Actions tab.
 on:
   push:
-  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -20,15 +21,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # The Android SDK is preinstalled on ubuntu-latest, so sdkmanager is used
-      # directly. (android-actions/setup-android currently fails on the image
-      # because the old "tools" package no longer exists.)
-      # Keep these in sync with app/build.gradle:
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The action default is "tools platform-tools". The "tools" package no
+          # longer exists in the SDK repository and makes the action fail, so
+          # only platform-tools is requested here.
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: false
+
+      # Keep these versions in sync with app/build.gradle:
       #   compileSdk 34   -> platforms;android-34
       #   build tools     -> build-tools;34.0.0
       #   ndkVersion      -> ndk;27.0.12077973
       #   CMake version   -> cmake;3.22.1
-      - name: Install Android SDK packages
+      - name: Install build-tools, NDK and CMake with sdkmanager
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           echo "Android SDK at: $SDK_ROOT"
@@ -38,10 +45,7 @@ jobs:
             SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | head -n 1)"
           fi
           echo "sdkmanager: $SDKMANAGER"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found" >&2
-            exit 1
-          fi
+          test -n "$SDKMANAGER"
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
