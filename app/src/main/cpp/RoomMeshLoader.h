@@ -65,6 +65,13 @@ public:
     // True once mesh() holds room geometry from the headset.
     bool hasRoomMesh() const { return hasRoomMesh_; }
 
+    // True when the headset refused the room query because the spatial data
+    // permission was not granted yet.
+    bool permissionFailed() const { return permissionDenied_; }
+
+    // Allows one more query after the user answered the permission dialog.
+    void prepareRetry();
+
     // Short human readable state, used for logging.
     const char* status() const { return status_; }
 
@@ -93,5 +100,6 @@ private:
     std::vector<XrSpace> pendingSpaces_;   // spaces waiting for a component to enable
     bool queryStarted_ = false;
     bool hasRoomMesh_ = false;
+    bool permissionDenied_ = false;
     const char* status_ = "no room scan found (fallback scene)";
 };

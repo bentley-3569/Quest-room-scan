@@ -4,10 +4,15 @@
 #include <chrono>
 #include <cstring>
 
+#include "AndroidPermissions.h"
 #include "Log.h"
 #include "Math3D.h"
 
 namespace {
+
+// How long to wait before asking the runtime for the room again, in case the
+// user has not answered the spatial data permission dialog yet.
+constexpr XrTime kPermissionRetryDelayNs = 10LL * 1000 * 1000 * 1000;
 
 bool HasExtension(const std::vector<XrExtensionProperties>& available, const char* name) {
     for (const auto& extension : available) {
@@ -32,8 +37,17 @@ bool XrApp::initialize(android_app* app) {
         LOGE("Renderer initialisation failed");
         return false;
     }
-    if (!createInstance() || !createSystem() || !createSession() ||
-        !createReferenceSpace() || !createSwapchains()) {
+    if (!createInstance()) {
+        return false;
+    }
+
+    // Ask the headset for the spatial data permission. Only the Java Activity
+    // can show that dialog, so it is requested through JNI. The room query
+    // retries later if the answer takes a moment.
+    RequestSpatialDataPermission(app_);
+
+    if (!createSystem() || !createSession() || !createReferenceSpace() ||
+        !createSwapchains()) {
         return false;
     }
 
@@ -473,13 +487,27 @@ void XrApp::handleSessionStateChanged(const XrEventDataSessionStateChanged& stat
 }
 
 void XrApp::updateSceneMesh(XrTime displayTime) {
-    // One query per session; the loader keeps listening for the answer.
-    if (!roomQueryRequested_ && sessionRunning_) {
-        roomQueryRequested_ = true;
-        roomMesh_.requestRoomMesh(referenceSpace_, displayTime);
+    if (!sessionRunning_) {
+        return;
     }
 
-    if (!usingFallback_ || sceneMeshDirty_ == false) {
+    // One query per session; the loader keeps listening for the answer. If the
+    // headset refused the query because the spatial data permission was not
+    // granted yet, retry a few times: the consent dialog can stay on screen.
+    if (!roomQueryRequested_) {
+        roomQueryRequested_ = true;
+        roomMesh_.requestRoomMesh(referenceSpace_, displayTime);
+    } else if (roomMesh_.permissionFailed() && permissionRetriesLeft_ > 0 &&
+               displayTime >= nextPermissionRetryTime_) {
+        --permissionRetriesLeft_;
+        nextPermissionRetryTime_ = displayTime + kPermissionRetryDelayNs;
+        roomMesh_.prepareRetry();
+        roomQueryRequested_ = false;
+        LOGI("Retrying the room query after the permission dialog (%d tries left)",
+             permissionRetriesLeft_);
+    }
+
+    if (!usingFallback_ || !sceneMeshDirty_) {
         return;
     }
 

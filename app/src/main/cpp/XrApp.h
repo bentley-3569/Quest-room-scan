@@ -78,6 +78,8 @@ private:
 
     bool sessionRunning_ = false;
     bool roomQueryRequested_ = false;
+    int permissionRetriesLeft_ = 3;
+    XrTime nextPermissionRetryTime_ = 0;
     bool usingFallback_ = true;
     bool sceneMeshDirty_ = true;
 

@@ -45,6 +45,7 @@ add_library(neon_room SHARED
     Player.cpp
     RoomMeshLoader.cpp
     Renderer.cpp
+    AndroidPermissions.cpp
 )
 
 target_include_directories(neon_room PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

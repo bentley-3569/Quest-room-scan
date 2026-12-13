@@ -237,6 +237,15 @@ void RoomMeshLoader::shutdown() {
     session_ = XR_NULL_HANDLE;
 }
 
+void RoomMeshLoader::prepareRetry() {
+    if (!permissionDenied_) {
+        return;
+    }
+    permissionDenied_ = false;
+    queryStarted_ = false;
+    status_ = "retrying the room query after the permission dialog";
+}
+
 void RoomMeshLoader::requestRoomMesh(XrSpace referenceSpace, XrTime displayTime) {
     if (queryStarted_ || querySpaces_ == nullptr || session_ == XR_NULL_HANDLE) {
         return;
@@ -275,9 +284,10 @@ void RoomMeshLoader::requestRoomMesh(XrSpace referenceSpace, XrTime displayTime)
     if (XR_FAILED(result)) {
         // queryStarted_ stays true on purpose: no retry, no repeated stall.
         if (result == XR_ERROR_PERMISSION_INSUFFICIENT) {
+            permissionDenied_ = true;
             status_ = "spatial data permission missing (fallback scene)";
-            LOGW("Spatial data permission missing. Grant it with: adb shell pm grant "
-                 "com.example.neonroom com.oculus.permission.USE_SCENE");
+            LOGW("Spatial data permission missing. Accept the dialog on the headset, or run: "
+                 "adb shell pm grant com.example.neonroom com.oculus.permission.USE_SCENE");
         } else {
             status_ = "room query failed (fallback scene)";
         }
