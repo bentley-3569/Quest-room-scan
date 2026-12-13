@@ -31,9 +31,15 @@
         android:allowBackup="false"
         android:label="Neon Room">
 
+        <!--
+            Every headset that this app supports. Quest 3S must be listed: if it is
+            missing, Horizon OS starts the app in compatibility mode, which makes
+            the runtime report an older headset and can hide the newer scene and
+            room mesh extensions.
+        -->
         <meta-data
             android:name="com.oculus.supportedDevices"
-            android:value="quest2|questpro|quest3" />
+            android:value="quest2|questpro|quest3|quest3s" />
 
         <!--
             Launcher activity. A normal Android activity is needed so the headset
