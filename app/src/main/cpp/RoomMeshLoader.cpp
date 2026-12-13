@@ -1,5 +1,6 @@
 #include "RoomMeshLoader.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -13,6 +14,11 @@ namespace {
 // ---- Fallback scene tuning -------------------------------------------------
 constexpr float kGridHalfExtent = 6.0f;   // metres from the centre
 constexpr float kGridSpacing = 0.5f;      // metres between grid lines
+
+// Upper bound for one mesh read on the main thread. A room mesh is copied with
+// many blocking calls; this keeps one frame from stalling for long. If the
+// budget runs out the triangles read so far are kept, so the room still shows.
+constexpr auto kMeshReadBudget = std::chrono::milliseconds(250);
 
 // ---- Neon palette ----------------------------------------------------------
 void ColourForSemanticLabel(XrSemanticLabelMETA label, float colour[3]) {
@@ -235,6 +241,12 @@ void RoomMeshLoader::requestRoomMesh(XrSpace referenceSpace, XrTime displayTime)
     if (queryStarted_ || querySpaces_ == nullptr || session_ == XR_NULL_HANDLE) {
         return;
     }
+    // Already asked, or the headset refused once (for example because the
+    // spatial data permission is missing). Never retry in a loop: the fallback
+    // scene keeps rendering instead.
+    if (queryStarted_) {
+        return;
+    }
     queryStarted_ = true;
 
     // Ask the runtime for the room entity. The room mesh component carries the
@@ -261,8 +273,14 @@ void RoomMeshLoader::requestRoomMesh(XrSpace referenceSpace, XrTime displayTime)
     const XrResult result = querySpaces_(
         session_, reinterpret_cast<const XrSpaceQueryInfoBaseHeaderFB*>(&queryInfo), &requestId);
     if (XR_FAILED(result)) {
-        queryStarted_ = false;
-        status_ = "room query failed (fallback scene)";
+        // queryStarted_ stays true on purpose: no retry, no repeated stall.
+        if (result == XR_ERROR_PERMISSION_INSUFFICIENT) {
+            status_ = "spatial data permission missing (fallback scene)";
+            LOGW("Spatial data permission missing. Grant it with: adb shell pm grant "
+                 "com.example.neonroom com.oculus.permission.USE_SCENE");
+        } else {
+            status_ = "room query failed (fallback scene)";
+        }
         LOGE("xrQuerySpacesFB failed: %d", (int)result);
         return;
     }
@@ -435,8 +453,17 @@ bool RoomMeshLoader::readRoomMesh(XrSpace roomSpace, XrSpace referenceSpace,
     RoomMeshData data;
     data.vertices.reserve(static_cast<size_t>(roomMesh.vertexCountOutput) * 6);
     uint32_t triangleCount = 0;
+    const auto readStart = std::chrono::steady_clock::now();
 
     for (uint32_t faceIndex = 0; faceIndex < roomMesh.faceCountOutput; ++faceIndex) {
+        // Stay inside the time budget so one event cannot stall the frame loop.
+        if ((faceIndex & 0x1FU) == 0x1FU &&
+            std::chrono::steady_clock::now() - readStart > kMeshReadBudget) {
+            LOGW("Room mesh read stopped after %u of %u faces (time budget)", faceIndex,
+                 roomMesh.faceCountOutput);
+            break;
+        }
+
         XrRoomMeshFaceIndicesMETA faceIndices{XR_TYPE_ROOM_MESH_FACE_INDICES_META};
         result = getSpaceRoomMeshFaceIndices_(roomSpace, &faces[faceIndex].uuid, &faceIndices);
         if (XR_FAILED(result) || faceIndices.indexCountOutput == 0) {
@@ -524,7 +551,13 @@ bool RoomMeshLoader::readTriangleMesh(XrSpace space, XrSpace referenceSpace,
     const float colour[3] = {0.25f, 0.85f, 1.00f};
     RoomMeshData data;
     uint32_t triangleCount = 0;
+    const auto readStart = std::chrono::steady_clock::now();
     for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        if ((triangleCount & 0xFFFU) == 0xFFFU &&
+            std::chrono::steady_clock::now() - readStart > kMeshReadBudget) {
+            LOGW("Triangle mesh read stopped after %u triangles (time budget)", triangleCount);
+            break;
+        }
         uint32_t out[3];
         bool valid = true;
         for (int k = 0; k < 3; ++k) {

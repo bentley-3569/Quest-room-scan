@@ -42,6 +42,13 @@ public:
 
     bool isRunning() const { return sessionRunning_; }
 
+    // True only while the headset actually shows this app. Frames are skipped
+    // otherwise, so the main thread never waits on a stalled session.
+    bool shouldRender() const;
+
+    // Short text for the session state, used in log lines.
+    const char* status() const;
+
 private:
     struct Swapchain {
         XrSwapchain handle = XR_NULL_HANDLE;

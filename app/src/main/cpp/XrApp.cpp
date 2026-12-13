@@ -1,6 +1,7 @@
 #include "XrApp.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 
 #include "Log.h"
@@ -79,6 +80,41 @@ void XrApp::shutdown() {
     }
 
     renderer_.shutdown();
+}
+
+bool XrApp::shouldRender() const {
+    if (!sessionRunning_ || session_ == XR_NULL_HANDLE) {
+        return false;
+    }
+    // xrWaitFrame blocks until the compositor asks for a frame. While the app is
+    // only synchronized (not yet visible) or hidden behind the system UI, that
+    // call can wait for a long time, which is exactly what makes Android report
+    // "App isn't responding". So only draw while the headset shows us.
+    return sessionState_ == XR_SESSION_STATE_VISIBLE ||
+           sessionState_ == XR_SESSION_STATE_FOCUSED;
+}
+
+const char* XrApp::status() const {
+    switch (sessionState_) {
+        case XR_SESSION_STATE_IDLE:
+            return "idle";
+        case XR_SESSION_STATE_READY:
+            return "ready";
+        case XR_SESSION_STATE_SYNCHRONIZED:
+            return "synchronized, not visible yet";
+        case XR_SESSION_STATE_VISIBLE:
+            return "visible";
+        case XR_SESSION_STATE_FOCUSED:
+            return "focused";
+        case XR_SESSION_STATE_STOPPING:
+            return "stopping";
+        case XR_SESSION_STATE_EXITING:
+            return "exiting";
+        case XR_SESSION_STATE_LOSS_PENDING:
+            return "loss pending";
+        default:
+            return "unknown";
+    }
 }
 
 bool XrApp::createInstance() {
@@ -397,6 +433,7 @@ void XrApp::pollEvents() {
 
 void XrApp::handleSessionStateChanged(const XrEventDataSessionStateChanged& stateChanged) {
     sessionState_ = stateChanged.state;
+    LOGI("Session state: %s", status());
 
     switch (stateChanged.state) {
         case XR_SESSION_STATE_READY: {
@@ -462,9 +499,13 @@ void XrApp::updateSceneMesh(XrTime displayTime) {
 }
 
 void XrApp::renderFrame() {
-    if (!sessionRunning_ || session_ == XR_NULL_HANDLE) {
+    // Double guard: even if the loop asks for a frame, skip it when the headset
+    // is not presenting this app. xrWaitFrame would block in that case.
+    if (!shouldRender()) {
         return;
     }
+
+    const auto frameStart = std::chrono::steady_clock::now();
 
     XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
     XrFrameState frameState{XR_TYPE_FRAME_STATE};
@@ -569,4 +610,13 @@ void XrApp::renderFrame() {
     endInfo.layerCount = submitted ? 1 : 0;
     endInfo.layers = submitted ? layers : nullptr;
     xrEndFrame(session_, &endInfo);
+
+    // A single slow frame is normal. A frame that takes seconds means the
+    // compositor is not answering, and the log should say so.
+    const auto frameMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::steady_clock::now() - frameStart)
+                                       .count();
+    if (frameMilliseconds > 1000) {
+        LOGW("Slow frame: %lld ms", static_cast<long long>(frameMilliseconds));
+    }
 }
